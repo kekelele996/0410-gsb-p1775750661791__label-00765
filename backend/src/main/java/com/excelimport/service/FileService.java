@@ -114,7 +114,7 @@ public class FileService {
                 distinctValues.put(h, new HashSet<>());
                 maxLengths.put(h, 0);
                 nullCounts.put(h, 0L);
-                inferredTypes.put(h, "VARCHAR");
+                inferredTypes.put(h, null);
             });
 
             for (int i = dataStart; i < dataStart + limit; i++) {
@@ -134,7 +134,18 @@ public class FileService {
                         String strVal = value.toString();
                         distinctValues.get(header).add(strVal);
                         maxLengths.merge(header, strVal.length(), Math::max);
-                        inferredTypes.put(header, inferType(value, inferredTypes.get(header)));
+                        String currentType = inferredTypes.get(header);
+                        if (!"VARCHAR".equals(currentType)) {
+                            boolean isStringCell = cell != null && CellType.STRING.equals(cell.getCellType());
+                            if (isStringCell) {
+                                inferredTypes.put(header, "VARCHAR");
+                            } else {
+                                String newType = inferType(value, currentType);
+                                if (currentType == null || !newType.equals(currentType)) {
+                                    inferredTypes.put(header, newType);
+                                }
+                            }
+                        }
                     }
                 }
                 rows.add(rowData);
@@ -227,16 +238,28 @@ public class FileService {
     }
 
     private String inferType(Object value, String currentType) {
-        if (value instanceof Boolean) return "BOOLEAN";
+        if (currentType != null && "VARCHAR".equals(currentType)) {
+            return currentType;
+        }
+        if (value instanceof Boolean) {
+            return "BOOLEAN";
+        }
         if (value instanceof Long || value instanceof Integer) {
-            if ("DOUBLE".equals(currentType) || "VARCHAR".equals(currentType) && !"VARCHAR".equals(currentType)) {
+            if ("DOUBLE".equals(currentType) || "DATETIME".equals(currentType)) {
                 return currentType;
             }
             return "BIGINT";
         }
-        if (value instanceof Double || value instanceof Float) return "DOUBLE";
+        if (value instanceof Double || value instanceof Float) {
+            if ("DATETIME".equals(currentType)) {
+                return currentType;
+            }
+            return "DOUBLE";
+        }
         String str = value.toString();
-        if (str.matches("\\d{4}-\\d{2}-\\d{2}.*")) return "DATETIME";
+        if (str.matches("\\d{4}-\\d{2}-\\d{2}.*")) {
+            return "DATETIME";
+        }
         return "VARCHAR";
     }
 }
