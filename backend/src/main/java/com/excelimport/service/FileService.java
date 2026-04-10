@@ -114,7 +114,7 @@ public class FileService {
                 distinctValues.put(h, new HashSet<>());
                 maxLengths.put(h, 0);
                 nullCounts.put(h, 0L);
-                inferredTypes.put(h, "VARCHAR");
+                inferredTypes.put(h, "BIGINT");
             });
 
             for (int i = dataStart; i < dataStart + limit; i++) {
@@ -227,16 +227,43 @@ public class FileService {
     }
 
     private String inferType(Object value, String currentType) {
-        if (value instanceof Boolean) return "BOOLEAN";
-        if (value instanceof Long || value instanceof Integer) {
-            if ("DOUBLE".equals(currentType) || "VARCHAR".equals(currentType) && !"VARCHAR".equals(currentType)) {
-                return currentType;
+        final int TYPE_BIGINT = 1;
+        final int TYPE_DOUBLE = 2;
+        final int TYPE_BOOLEAN = 3;
+        final int TYPE_DATETIME = 4;
+        final int TYPE_VARCHAR = 5;
+
+        String newType;
+        if (value instanceof Boolean) {
+            newType = "BOOLEAN";
+        } else if (value instanceof Long || value instanceof Integer) {
+            newType = "BIGINT";
+        } else if (value instanceof Double || value instanceof Float) {
+            newType = "DOUBLE";
+        } else {
+            String str = value.toString();
+            if (str.matches("^\\d{4}-\\d{2}-\\d{2}.*")) {
+                newType = "DATETIME";
+            } else {
+                newType = "VARCHAR";
             }
-            return "BIGINT";
         }
-        if (value instanceof Double || value instanceof Float) return "DOUBLE";
-        String str = value.toString();
-        if (str.matches("\\d{4}-\\d{2}-\\d{2}.*")) return "DATETIME";
-        return "VARCHAR";
+
+        int currentLevel = switch (currentType) {
+            case "BIGINT" -> TYPE_BIGINT;
+            case "DOUBLE" -> TYPE_DOUBLE;
+            case "BOOLEAN", "TINYINT" -> TYPE_BOOLEAN;
+            case "DATETIME" -> TYPE_DATETIME;
+            default -> TYPE_VARCHAR;
+        };
+        int newValueLevel = switch (newType) {
+            case "BIGINT" -> TYPE_BIGINT;
+            case "DOUBLE" -> TYPE_DOUBLE;
+            case "BOOLEAN", "TINYINT" -> TYPE_BOOLEAN;
+            case "DATETIME" -> TYPE_DATETIME;
+            default -> TYPE_VARCHAR;
+        };
+
+        return newValueLevel >= currentLevel ? newType : currentType;
     }
 }
