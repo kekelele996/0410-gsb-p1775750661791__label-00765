@@ -114,7 +114,7 @@ public class FileService {
                 distinctValues.put(h, new HashSet<>());
                 maxLengths.put(h, 0);
                 nullCounts.put(h, 0L);
-                inferredTypes.put(h, "VARCHAR");
+                inferredTypes.put(h, null); // 初始为null，根据第一行数据确定类型
             });
 
             for (int i = dataStart; i < dataStart + limit; i++) {
@@ -227,16 +227,62 @@ public class FileService {
     }
 
     private String inferType(Object value, String currentType) {
-        if (value instanceof Boolean) return "BOOLEAN";
+        // 如果已经确定是字符串类型，则保持为字符串
+        if ("VARCHAR".equals(currentType)) {
+            return "VARCHAR";
+        }
+        
+        if (value instanceof Boolean) {
+            // 如果当前是数值类型，遇到布尔值应升级为字符串
+            if ("BIGINT".equals(currentType) || "DOUBLE".equals(currentType)) {
+                return "VARCHAR";
+            }
+            return "BOOLEAN";
+        }
+        
         if (value instanceof Long || value instanceof Integer) {
-            if ("DOUBLE".equals(currentType) || "VARCHAR".equals(currentType) && !"VARCHAR".equals(currentType)) {
-                return currentType;
+            // 如果当前是DOUBLE，保持DOUBLE（可以容纳整数）
+            if ("DOUBLE".equals(currentType)) {
+                return "DOUBLE";
             }
             return "BIGINT";
         }
-        if (value instanceof Double || value instanceof Float) return "DOUBLE";
-        String str = value.toString();
-        if (str.matches("\\d{4}-\\d{2}-\\d{2}.*")) return "DATETIME";
+        
+        if (value instanceof Double || value instanceof Float) {
+            // 如果当前是BIGINT，升级为DOUBLE
+            if ("BIGINT".equals(currentType)) {
+                return "DOUBLE";
+            }
+            return "DOUBLE";
+        }
+        
+        // 处理字符串值
+        String str = value.toString().trim();
+        
+        // 检查是否为日期格式
+        if (str.matches("\\d{4}-\\d{2}-\\d{2}.*")) {
+            // 日期与数值类型混合时，升级为字符串
+            if ("BIGINT".equals(currentType) || "DOUBLE".equals(currentType)) {
+                return "VARCHAR";
+            }
+            return "DATETIME";
+        }
+        
+        // 检查字符串是否为纯数字（整数或小数）
+        if (str.matches("^-?\\d+$")) {
+            // 纯整数
+            if ("DOUBLE".equals(currentType)) {
+                return "DOUBLE";
+            }
+            return "BIGINT";
+        }
+        
+        if (str.matches("^-?\\d+\\.\\d+$")) {
+            // 纯小数
+            return "DOUBLE";
+        }
+        
+        // 包含非数字字符，使用字符串类型
         return "VARCHAR";
     }
 }
